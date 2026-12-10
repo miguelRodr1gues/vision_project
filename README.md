@@ -1,6 +1,6 @@
 # Autonomous Maze Navigation using Thymio II
 
-Projeto de navegação autónoma de um robô físico **Thymio II** num labirinto virtual 2D com localização por **visão computacional (ArUco + homografia)**, deteção de obstáculos reais por **sensores infravermelhos (IR)**, atualização dinâmica do mapa e **replaneamento automático com A\*** — em **Python nativo para Windows 11**, sem ROS 2.
+Projeto de navegação autónoma de um robô físico **Thymio II** num labirinto virtual 2D com localização por **visão computacional (ArUco + homografia)**, deteção de obstáculos reais por **sensores infravermelhos (IR)**, atualização dinâmica do mapa e **replaneamento automático com A\*** — em **Python nativo
 
 ---
 
@@ -69,11 +69,10 @@ pip install -r requirements.txt
 3. **Câmara aérea:** posicione a câmara (telemóvel via DroidCam / IP Webcam ou webcam USB) por cima do labirinto de forma a enquadrar sempre os 4 marcadores dos cantos e o robô.
 
 ### Teste Rápido de Hardware (Opcional)
-Para validar a ligação USB, sensores IR e LEDs antes de correr o labirinto:
+Para validar a ligação USB, sensores IR e LEDs antes de correr o labirinto
 ```powershell
-python scripts\test_thymio_hardware.py --port COM3
+python scripts\test_thymio_hardware.py
 ```
----
 
 ## 3. Executar o Projeto (Thymio II Físico + Câmara)
 
