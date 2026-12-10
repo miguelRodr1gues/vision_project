@@ -1,0 +1,19 @@
+thymio_driver:
+  linear_gain: 500.0
+  angular_gain: 250.0
+  max_motor_target: 500
+  cmd_vel_timeout: 0.5
+
+thymio_odometry:
+  # Distância entre rodas do Thymio II (metros)
+  wheel_base: 0.095
+  # Fator de conversão de unidades internas motor.{left,right}.speed para m/s
+  # Referência nominal Thymio II: 500 unidades ≈ 0.20 m/s -> 0.0004 m/s por unidade
+  motor_speed_scale: 0.0004
+  # Zona morta para evitar acumulação de ruído com o robô parado
+  speed_deadband: 8.0
+  # Só integra odometria quando há comandos de velocidade ativos
+  integrate_only_when_commanded: true
+  cmd_active_timeout: 0.6
+  # Peso da correção por visão quando câmara ArUco está ativa (0.0..1.0)
+  vision_alpha: 0.90

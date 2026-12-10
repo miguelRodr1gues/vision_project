@@ -1,0 +1,14 @@
+vision_localization:
+  camera_url: ""
+  aruco_dict: "DICT_4X4_50"
+  corner_ids: [0, 1, 2, 3]
+  robot_marker_id: 10
+  robot_yaw_offset_deg: 0.0
+  rows: 6
+  cols: 6
+  cell_size_m: 0.25
+  corner_margin_cells: 1.0
+  start_row: 0
+  start_col: 0
+  process_rate_hz: 30.0
+  show_debug_window: true
