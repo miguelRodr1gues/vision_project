@@ -46,19 +46,7 @@ vision_project/
 
 ---
 
-## 1. Instalação (Windows 11)
-
-1. Instale **Python 3.10–3.13** a partir de https://www.python.org/downloads/ (marque **"Add Python to PATH"**).
-2. No **PowerShell**, dentro da pasta do projeto, crie e ative o ambiente virtual e instale as dependências:
-
-```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-pip install -r requirements.txt
-```
-
-## 2. Preparação do Hardware (Thymio II + Câmara ArUco)
+## 1. Preparação do Hardware (Thymio II + Câmara ArUco)
 
 1. **Ligar o Thymio II:** mantenha o botão central premido até acender e conecte-o ao PC por cabo USB (ou dongle wireless USB).
    - **Importante:** feche o **Thymio Suite / Aseba Studio** antes de executar o Python, pois apenas um programa pode abrir a porta `COMx` de cada vez.
@@ -69,14 +57,16 @@ pip install -r requirements.txt
 3. **Câmara aérea:** posicione a câmara (telemóvel via DroidCam / IP Webcam ou webcam USB) por cima do labirinto de forma a enquadrar sempre os 4 marcadores dos cantos e o robô.
 
 ### Teste Rápido de Hardware (Opcional)
-Para validar a ligação USB, sensores IR e LEDs antes de correr o labirinto
+Para validar a ligação USB, sensores IR e LEDs antes de correr o labirinto:
 ```powershell
 python scripts\test_thymio_hardware.py
 ```
 
-## 3. Executar o Projeto (Thymio II Físico + Câmara)
+## 2. Executar o Projeto (Thymio II Físico + Câmara)
 
 ```powershell
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
 python main.py --camera-url http://<IP_TELEMOVEL>:4747/video --no-odometry
 ```
 
