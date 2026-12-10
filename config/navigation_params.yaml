@@ -10,10 +10,10 @@ maze_mapping:
   goal_col: 5
 
 obstacle_manager:
-  # Limiar de deteção dos sensores horizontais frontais
-  proximity_threshold: 3900
-  # Leituras consecutivas necessárias para confirmar um obstáculo físico
-  confirm_count: 2
+  # Limiar de deteção dos sensores horizontais frontais (~2 cm)
+  proximity_threshold: 4000
+  # Regista imediatamente sem precisar de múltiplas confirmações
+  confirm_count: 1
   # Distância estimada à frente do robô quando deteta obstáculo (~2 cm)
   detection_distance_m: 0.02
 
@@ -22,8 +22,8 @@ maze_navigation:
   fast_linear_speed: 0.18
   
   # Controlador PID de rotação e direção (suave e sem overshoot em curvas de 90°)
-  angular_speed: 0.13
-  min_angular_speed: 0.06
+  angular_speed: 0.17
+  min_angular_speed: 0.075
   angular_kp: 0.55
   angular_ki: 0.0
   angular_kd: 0.20
@@ -42,7 +42,7 @@ maze_navigation:
   start_tolerance_m: 0.35
   pose_timeout_sec: 1.5
 
-  # Paragem de segurança por proximidade frontal (~2 cm no Thymio II)
+  # Paragem, registo e viragem imediata por proximidade frontal (~2 cm no Thymio II)
   emergency_stop_threshold: 4000
   control_rate_hz: 20.0
   auto_start: false

@@ -118,8 +118,8 @@ def main() -> None:
 
     obstacle_manager = ObstacleManager(
         maze_map=maze_map,
-        proximity_threshold=obs_cfg.get('proximity_threshold', 3900),
-        confirm_count=obs_cfg.get('confirm_count', 2),
+        proximity_threshold=obs_cfg.get('proximity_threshold', 4000),
+        confirm_count=obs_cfg.get('confirm_count', 1),
         detection_distance_m=obs_cfg.get('detection_distance_m', 0.02),
     )
 
@@ -145,8 +145,8 @@ def main() -> None:
         use_vision=True,
         linear_speed=nav_cfg.get('linear_speed', 0.14),
         fast_linear_speed=nav_cfg.get('fast_linear_speed', 0.18),
-        angular_speed=nav_cfg.get('angular_speed', 0.13),
-        min_angular_speed=nav_cfg.get('min_angular_speed', 0.06),
+        angular_speed=nav_cfg.get('angular_speed', 0.17),
+        min_angular_speed=nav_cfg.get('min_angular_speed', 0.075),
         angular_kp=nav_cfg.get('angular_kp', 0.55),
         angular_ki=nav_cfg.get('angular_ki', 0.0),
         angular_kd=nav_cfg.get('angular_kd', 0.20),

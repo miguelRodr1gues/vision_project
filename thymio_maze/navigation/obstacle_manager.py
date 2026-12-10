@@ -87,8 +87,7 @@ class ObstacleManager:
         newly_confirmed: set[Position] = set()
 
         for idx, sensor_angle in enumerate(FRONT_SENSOR_ANGLES_RAD):
-            reading = int(proximity[idx])
-            if reading < self.proximity_threshold:
+            if int(proximity[idx]) < self.proximity_threshold:
                 continue
 
             proj_dist = max(self.detection_distance_m, 0.65 * cell_size_m)

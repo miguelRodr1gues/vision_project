@@ -136,6 +136,7 @@ class MazeNavigationController:
         )
         self.front_proximity_max = 0
         self.front_center_proximity_max = 0
+        self._front_proximity: list[int] = [0] * 5
 
         # Current plan and state machine
         self.state = STATE_IDLE
@@ -255,8 +256,9 @@ class MazeNavigationController:
     def _update_sensors_and_pose(self) -> None:
         snapshot = self.driver.get_sensor_snapshot()
         if len(snapshot.proximity) >= 5:
-            self.front_proximity_max = max(int(v) for v in snapshot.proximity[0:5])
-            self.front_center_proximity_max = max(int(v) for v in snapshot.proximity[1:4])
+            self._front_proximity = [int(v) for v in snapshot.proximity[0:5]]
+            self.front_proximity_max = max(self._front_proximity)
+            self.front_center_proximity_max = max(self._front_proximity[1:4])
 
         # Continuously integrate wheel odometry when tracking is active.
         if self.odometry is not None and (
@@ -291,17 +293,17 @@ class MazeNavigationController:
                 self.visited_path_cells.add(robot_cell)
 
         # Project front IR detections into dynamic maze obstacles while moving forward.
+        # Marks obstacles early on the virtual map; the robot only stops/reroutes when
+        # it reaches emergency_stop_threshold (~3 cm) in control_loop().
         if (
             self.have_odom
             and self.state == STATE_NAVIGATING
             and not self._is_rotating
             and len(snapshot.proximity) >= 5
         ):
-            newly_confirmed = self.obstacle_manager.update_from_proximity(
+            self.obstacle_manager.update_from_proximity(
                 snapshot.proximity, self.robot_x, self.robot_y, self.robot_theta
             )
-            if newly_confirmed:
-                self._check_path_for_obstacles()
 
     # ------------------------------------------------------------------
     # Direct control API (replaces ROS 2 Trigger services)
@@ -645,13 +647,8 @@ class MazeNavigationController:
         along_track = rx * ux + ry * uy
         cte = rx * (-uy) + ry * ux
 
-        # If robot is near/past the target cell center, far behind prev_cell, or has
-        # drifted outside the corridor (> 8 cm), aim directly back to target cell center.
-        if (
-            along_track > (seg_len - 0.025)
-            or along_track < (-0.5 * cell_size_m)
-            or abs(cte) > 0.08
-        ):
+        # If robot is near/past the target cell center or far behind prev_cell, aim directly.
+        if along_track > (seg_len - 0.025) or along_track < (-0.5 * cell_size_m):
             return direct_yaw, cte
 
         seg_yaw = math.atan2(uy, ux)
@@ -659,9 +656,10 @@ class MazeNavigationController:
         if abs(cte) <= 0.025:
             return seg_yaw, cte
 
+        # Correção contínua e suave (sem salto brusco aos 8 cm que causava zig-zag).
         effective_cte = cte - math.copysign(0.025, cte)
         steer_corr = math.atan2(self.center_kp * effective_cte, max(self.linear_speed, 0.14))
-        steer_corr = clamp(steer_corr, -0.25, 0.25)
+        steer_corr = clamp(steer_corr, -0.40, 0.40)
         return normalize_angle(seg_yaw - steer_corr), cte
 
     def control_loop(self) -> None:
@@ -794,18 +792,14 @@ class MazeNavigationController:
                 pid_out = math.copysign(self.min_angular_speed, heading_error)
             # Abranda a rotação nos últimos ~20° para a câmara acompanhar sem overshoot.
             max_rot = (
-                min(self.angular_speed, max(self.min_angular_speed, 0.08))
+                min(self.angular_speed, max(self.min_angular_speed, 0.10))
                 if abs(heading_error) < 0.35
                 else self.angular_speed
             )
             linear_x = 0.0
             angular_z = clamp(pid_out, -max_rot, max_rot)
         else:
-            front_blocked = (
-                self.front_center_proximity_max >= self.emergency_stop_threshold
-                or self.front_proximity_max >= int(self.emergency_stop_threshold * 1.25)
-            )
-            if front_blocked:
+            if self.front_proximity_max >= self.emergency_stop_threshold:
                 self._register_front_obstacle_and_replan(target_cell)
                 return
 
