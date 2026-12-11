@@ -216,6 +216,7 @@ class VisionLocalizer:
         self.homography: np.ndarray | None = None
         self._inv_homography: np.ndarray | None = None
         self._inv_homography_src: np.ndarray | None = None
+        self._debug_window_initialized = False
 
         self._frame_lock = threading.Lock()
         self._latest_frame: np.ndarray | None = None
@@ -458,13 +459,14 @@ class VisionLocalizer:
                 2,
             )
 
-        if all(cid in detected for cid in self.corner_ids):
+        all_corners_visible = all(cid in detected for cid in self.corner_ids)
+        if all_corners_visible:
             poly = np.array(
                 [detected[cid].mean(axis=0) for cid in self.corner_ids], dtype=int
             )
             cv2.polylines(vis, [poly], True, (0, 255, 0), 2)
 
-        if self.homography is not None:
+        if all_corners_visible and self.homography is not None:
             try:
                 if self._inv_homography_src is not self.homography:
                     self._inv_homography = np.linalg.inv(self.homography)
@@ -534,5 +536,13 @@ class VisionLocalizer:
         cv2.putText(
             vis, status, (12, 28), cv2.FONT_HERSHEY_SIMPLEX, 0.65, status_color, 2
         )
-        cv2.imshow('ArUco Vision Localization', vis)
+        window_name = 'ArUco Vision Localization'
+        if not self._debug_window_initialized:
+            cv2.namedWindow(window_name, cv2.WINDOW_NORMAL)
+            vh, vw = vis.shape[:2]
+            target_w = 960
+            target_h = int(round(vh * (target_w / max(1, vw))))
+            cv2.resizeWindow(window_name, target_w, target_h)
+            self._debug_window_initialized = True
+        cv2.imshow(window_name, vis)
         cv2.waitKey(1)
