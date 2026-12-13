@@ -72,6 +72,5 @@ python main.py --camera-url http://<IP_TELEMOVEL>:4747/video --no-odometry
 
 ### Controlos na Janela Pygame
 - **`Espaço`** (ou botão **Iniciar / Parar Navegação**): inicia ou pára a navegação.
-- **`P`**: força replaneamento A\*.
 - **`R`** (ou botão **Novo Labirinto**): gera um novo labirinto.
 - **`ESC`**: pára o Thymio II em segurança e fecha a aplicação.

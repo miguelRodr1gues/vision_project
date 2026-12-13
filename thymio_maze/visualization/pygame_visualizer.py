@@ -6,9 +6,12 @@ ROS 2 visualizer while reading state directly via DirectVisualizationBridge.
 
 from __future__ import annotations
 
+import ctypes
 import math
+import os
 
 import pygame
+import pygame.gfxdraw
 
 from thymio_maze.navigation.mapping import Position, WALL
 from thymio_maze.visualization.state_bridge import (
@@ -69,14 +72,31 @@ STATE_BADGE_COLORS: dict[str, tuple[tuple[int, int, int], tuple[int, int, int]]]
 
 DEFAULT_WINDOW_WIDTH = 1000
 DEFAULT_WINDOW_HEIGHT = 680
-MIN_WINDOW_WIDTH = 780
-MIN_WINDOW_HEIGHT = 600
-OUTER_PADDING = 24
-CARD_PADDING = 14
-SIDEBAR_GAP = 22
-MIN_SIDEBAR_WIDTH = 285
-MAX_SIDEBAR_WIDTH = 360
+MIN_WINDOW_WIDTH = 640
+MIN_WINDOW_HEIGHT = 460
 FPS = 60
+
+
+def _enable_windows_dpi_awareness() -> None:
+    """Prevent Windows 11 from blurry bitmap-scaling the Pygame window."""
+    if os.name != 'nt':
+        return
+    try:
+        ctypes.windll.shcore.SetProcessDpiAwareness(2)
+    except Exception:
+        try:
+            ctypes.windll.user32.SetProcessDPIAware()
+        except Exception:
+            pass
+
+
+def _draw_aa_circle(
+    surface: pygame.Surface, cx: int, cy: int, radius: int, color: tuple[int, int, int]
+) -> None:
+    if radius <= 0:
+        return
+    pygame.gfxdraw.filled_circle(surface, cx, cy, radius, color)
+    pygame.gfxdraw.aacircle(surface, cx, cy, radius, color)
 
 
 class MazePygameVisualizer:
@@ -85,13 +105,15 @@ class MazePygameVisualizer:
     def __init__(
         self,
         bridge: DirectVisualizationBridge,
-        title: str = 'Autonomous Navigation With Real Obstacles (Thymio Direct)',
+        title: str = 'Autonomous Navigation With Real Obstacles',
     ) -> None:
         self.bridge = bridge
         self.title = title
 
         self.window_width = DEFAULT_WINDOW_WIDTH
         self.window_height = DEFAULT_WINDOW_HEIGHT
+        self._ui_scale = 1.0
+        self._font_scale: float | None = None
 
         self.maze_card_rect = pygame.Rect(0, 0, 0, 0)
         self.grid_area_rect = pygame.Rect(0, 0, 0, 0)
@@ -113,58 +135,79 @@ class MazePygameVisualizer:
         self._cell_badge_font: pygame.font.Font | None = None
         self._state_badge_font: pygame.font.Font | None = None
 
+    def _s(self, px: float) -> int:
+        return max(1, int(round(px * self._ui_scale)))
+
     def _update_layout(self, width: int, height: int) -> None:
         self.window_width = max(MIN_WINDOW_WIDTH, int(width))
         self.window_height = max(MIN_WINDOW_HEIGHT, int(height))
 
-        sidebar_w = max(
-            MIN_SIDEBAR_WIDTH,
-            min(MAX_SIDEBAR_WIDTH, int(self.window_width * 0.28)),
+        scale = min(
+            self.window_width / DEFAULT_WINDOW_WIDTH,
+            self.window_height / DEFAULT_WINDOW_HEIGHT,
         )
-        card_height = self.window_height - 2 * OUTER_PADDING
-        maze_card_w = (
-            self.window_width - 2 * OUTER_PADDING - SIDEBAR_GAP - sidebar_w
+        self._ui_scale = max(0.72, min(1.75, scale))
+
+        outer_pad = self._s(22)
+        card_pad = self._s(14)
+        sidebar_gap = self._s(18)
+
+        sidebar_w = max(
+            self._s(260),
+            min(self._s(340), int(self.window_width * 0.29)),
+        )
+        card_height = self.window_height - 2 * outer_pad
+        maze_card_w = max(
+            200,
+            self.window_width - 2 * outer_pad - sidebar_gap - sidebar_w,
         )
 
         self.maze_card_rect = pygame.Rect(
-            OUTER_PADDING,
-            OUTER_PADDING,
+            outer_pad,
+            outer_pad,
             maze_card_w,
             card_height,
         )
         self.grid_area_rect = pygame.Rect(
-            self.maze_card_rect.left + CARD_PADDING,
-            self.maze_card_rect.top + CARD_PADDING,
-            max(100, self.maze_card_rect.width - 2 * CARD_PADDING),
-            max(100, self.maze_card_rect.height - 2 * CARD_PADDING),
+            self.maze_card_rect.left + card_pad,
+            self.maze_card_rect.top + card_pad,
+            max(100, self.maze_card_rect.width - 2 * card_pad),
+            max(100, self.maze_card_rect.height - 2 * card_pad),
         )
 
-        sidebar_x = self.maze_card_rect.right + SIDEBAR_GAP
+        sidebar_x = self.maze_card_rect.right + sidebar_gap
         self.sidebar_rect = pygame.Rect(
             sidebar_x,
-            OUTER_PADDING,
+            outer_pad,
             sidebar_w,
             card_height,
         )
 
-        pad_x = self.sidebar_rect.left + 18
-        inner_w = self.sidebar_rect.width - 36
-        top_y = self.sidebar_rect.top + 18
+        pad_x = self.sidebar_rect.left + self._s(16)
+        inner_w = self.sidebar_rect.width - 2 * self._s(16)
+        top_y = self.sidebar_rect.top + self._s(16)
 
-        self.nav_button_rect = pygame.Rect(pad_x, top_y, inner_w, 42)
+        self.nav_button_rect = pygame.Rect(pad_x, top_y, inner_w, self._s(40))
         self.generate_button_rect = pygame.Rect(
-            pad_x, self.nav_button_rect.bottom + 10, inner_w, 40
+            pad_x, self.nav_button_rect.bottom + self._s(10), inner_w, self._s(38)
         )
         self.state_badge_rect = pygame.Rect(
-            pad_x, self.generate_button_rect.bottom + 14, inner_w, 28
+            pad_x, self.generate_button_rect.bottom + self._s(12), inner_w, self._s(28)
         )
 
+    def _create_screen(self, width: int, height: int) -> pygame.Surface:
+        try:
+            return pygame.display.set_mode(
+                (width, height), pygame.RESIZABLE, vsync=1
+            )
+        except Exception:
+            return pygame.display.set_mode((width, height), pygame.RESIZABLE)
+
     def run(self) -> None:
+        _enable_windows_dpi_awareness()
         pygame.init()
         try:
-            screen = pygame.display.set_mode(
-                (self.window_width, self.window_height), pygame.RESIZABLE
-            )
+            screen = self._create_screen(self.window_width, self.window_height)
             pygame.display.set_caption(self.title)
             self._init_fonts()
             clock = pygame.time.Clock()
@@ -173,13 +216,11 @@ class MazePygameVisualizer:
             while running:
                 state = self.bridge.get_state_snapshot()
                 for event in pygame.event.get():
-                    if event.type == pygame.VIDEORESIZE:
-                        new_w = max(MIN_WINDOW_WIDTH, event.w)
-                        new_h = max(MIN_WINDOW_HEIGHT, event.h)
-                        screen = pygame.display.set_mode(
-                            (new_w, new_h), pygame.RESIZABLE
-                        )
-                        self._update_layout(new_w, new_h)
+                    if event.type in (pygame.VIDEORESIZE, pygame.WINDOWSIZECHANGED):
+                        surf = pygame.display.get_surface()
+                        if surf is not None:
+                            screen = surf
+                            self._update_layout(surf.get_width(), surf.get_height())
                         continue
                     if not self._handle_event(event, state):
                         running = False
@@ -191,17 +232,21 @@ class MazePygameVisualizer:
             pygame.quit()
 
     def _init_fonts(self) -> None:
+        rounded = round(self._ui_scale, 2)
+        if self._title_font is not None and self._font_scale == rounded:
+            return
+        self._font_scale = rounded
         family = 'segoeui,dejavusans,arial,sans-serif'
-        self._title_font = pygame.font.SysFont(family, 20, bold=True)
-        self._subtitle_font = pygame.font.SysFont(family, 12)
-        self._section_font = pygame.font.SysFont(family, 11, bold=True)
-        self._button_font = pygame.font.SysFont(family, 14, bold=True)
-        self._keycap_font = pygame.font.SysFont(family, 11, bold=True)
-        self._metric_label_font = pygame.font.SysFont(family, 11)
-        self._metric_value_font = pygame.font.SysFont(family, 18, bold=True)
-        self._legend_font = pygame.font.SysFont(family, 13)
-        self._cell_badge_font = pygame.font.SysFont(family, 16, bold=True)
-        self._state_badge_font = pygame.font.SysFont(family, 12, bold=True)
+        self._title_font = pygame.font.SysFont(family, max(14, self._s(20)), bold=True)
+        self._subtitle_font = pygame.font.SysFont(family, max(10, self._s(12)))
+        self._section_font = pygame.font.SysFont(family, max(9, self._s(11)), bold=True)
+        self._button_font = pygame.font.SysFont(family, max(11, self._s(14)), bold=True)
+        self._keycap_font = pygame.font.SysFont(family, max(9, self._s(11)), bold=True)
+        self._metric_label_font = pygame.font.SysFont(family, max(9, self._s(11)))
+        self._metric_value_font = pygame.font.SysFont(family, max(13, self._s(18)), bold=True)
+        self._legend_font = pygame.font.SysFont(family, max(10, self._s(13)))
+        self._cell_badge_font = pygame.font.SysFont(family, max(12, self._s(16)), bold=True)
+        self._state_badge_font = pygame.font.SysFont(family, max(10, self._s(12)), bold=True)
 
     def _handle_event(
         self, event: pygame.event.Event, state: VisualizationState
@@ -214,8 +259,6 @@ class MazePygameVisualizer:
                 return False
             if event.key == pygame.K_SPACE:
                 self._toggle_navigation(state)
-            elif event.key == pygame.K_p:
-                self.bridge.request_replan()
             elif event.key == pygame.K_r:
                 self.bridge.request_regenerate_map()
 
@@ -257,12 +300,10 @@ class MazePygameVisualizer:
         state: VisualizationState,
         mouse_pos: tuple[int, int],
     ) -> None:
-        if self._title_font is None:
-            self._init_fonts()
-
         surf_w, surf_h = surface.get_size()
         if surf_w != self.window_width or surf_h != self.window_height:
             self._update_layout(surf_w, surf_h)
+        self._init_fonts()
 
         surface.fill(COLOR_CANVAS)
         self._draw_card(surface, self.maze_card_rect)
@@ -270,8 +311,6 @@ class MazePygameVisualizer:
         self._draw_sidebar(surface, state, mouse_pos)
 
     def _draw_card(self, surface: pygame.Surface, rect: pygame.Rect) -> None:
-        shadow_rect = rect.move(0, 4)
-        pygame.draw.rect(surface, COLOR_CARD_SHADOW, shadow_rect, border_radius=14)
         pygame.draw.rect(surface, COLOR_CARD, rect, border_radius=14)
         pygame.draw.rect(surface, COLOR_CARD_BORDER, rect, 1, border_radius=14)
 
@@ -400,7 +439,9 @@ class MazePygameVisualizer:
             px = int(origin_x + (col_f + 0.5) * cell_size)
             py = int(origin_y + (row_f + 0.5) * cell_size)
             points.append((px, py))
-        pygame.draw.lines(surface, COLOR_TRAJECTORY, False, points, max(2, cell_size // 20))
+        line_w = max(2, cell_size // 22)
+        pygame.draw.lines(surface, COLOR_TRAJECTORY, False, points, line_w)
+        pygame.draw.aalines(surface, COLOR_TRAJECTORY, False, points)
 
     def _draw_robot(
         self,
@@ -419,13 +460,17 @@ class MazePygameVisualizer:
         py = int(origin_y + (row_f + 0.5) * cell_size)
         radius = max(7, int(cell_size * 0.34))
 
-        pygame.draw.circle(surface, COLOR_ROBOT, (px, py), radius)
-        pygame.draw.circle(surface, COLOR_ROBOT_OUTLINE, (px, py), radius, 2)
+        # Anti-aliased robot body with crisp outline ring
+        _draw_aa_circle(surface, px, py, radius, COLOR_ROBOT_OUTLINE)
+        _draw_aa_circle(surface, px, py, max(1, radius - 2), COLOR_ROBOT)
 
-        tip_x = px + int(math.cos(state.robot_theta) * (radius + 5))
-        tip_y = py - int(math.sin(state.robot_theta) * (radius + 5))
+        cos_t = math.cos(state.robot_theta)
+        sin_t = math.sin(state.robot_theta)
+        tip_x = px + int(cos_t * (radius + 4))
+        tip_y = py - int(sin_t * (radius + 4))
         pygame.draw.line(surface, COLOR_ROBOT_HEADING, (px, py), (tip_x, tip_y), 3)
-        pygame.draw.circle(surface, COLOR_ROBOT_OUTLINE, (tip_x, tip_y), 3)
+        pygame.draw.aaline(surface, COLOR_ROBOT_HEADING, (px, py), (tip_x, tip_y))
+        _draw_aa_circle(surface, tip_x, tip_y, 3, COLOR_ROBOT_OUTLINE)
 
     def _draw_sidebar(
         self,
@@ -440,8 +485,8 @@ class MazePygameVisualizer:
         assert self._legend_font is not None
         assert self._state_badge_font is not None
 
-        pad_x = self.sidebar_rect.left + 18
-        inner_w = self.sidebar_rect.width - 36
+        pad_x = self.sidebar_rect.left + self._s(16)
+        inner_w = self.sidebar_rect.width - 2 * self._s(16)
 
         is_active = state.nav_state in ('NAVIGATING', 'WAITING_FOR_START')
         self._draw_action_button(
@@ -464,7 +509,9 @@ class MazePygameVisualizer:
         badge_bg, badge_fg = STATE_BADGE_COLORS.get(
             state.nav_state, ((226, 232, 240), COLOR_TEXT_PRIMARY)
         )
-        pygame.draw.rect(surface, badge_bg, self.state_badge_rect, border_radius=8)
+        pygame.draw.rect(
+            surface, badge_bg, self.state_badge_rect, border_radius=self._s(8)
+        )
         badge_text = self._state_badge_font.render(
             f'ESTADO: {state.nav_state}', True, badge_fg
         )
@@ -472,7 +519,7 @@ class MazePygameVisualizer:
             badge_text, badge_text.get_rect(center=self.state_badge_rect.center)
         )
 
-        metrics_y = self.state_badge_rect.bottom + 16
+        metrics_y = self.state_badge_rect.bottom + self._s(16)
         section_surf = self._section_font.render(
             'MÉTRICAS A* / NAVEGAÇÃO', True, COLOR_TEXT_SECONDARY
         )
@@ -481,32 +528,33 @@ class MazePygameVisualizer:
         steps_val = str(state.path_steps) if state.path else '—'
         nodes_val = str(state.expanded_nodes) if state.expanded_nodes else '—'
         time_val = f'{state.execution_time_ms:.2f} ms' if state.execution_time_ms else '—'
-        replan_val = f'{state.replan_count} / {len(state.dynamic_obstacles)}'
+        replan_val = str(state.replan_count)
 
-        card_w = (inner_w - 10) // 2
-        card_h = 54
-        row1_y = metrics_y + 18
+        tile_gap = self._s(10)
+        card_w = (inner_w - tile_gap) // 2
+        card_h = self._s(54)
+        row1_y = metrics_y + section_surf.get_height() + self._s(10)
         self._draw_metric_tile(
             surface, pygame.Rect(pad_x, row1_y, card_w, card_h), 'Passos', steps_val
         )
         self._draw_metric_tile(
             surface,
-            pygame.Rect(pad_x + card_w + 10, row1_y, card_w, card_h),
+            pygame.Rect(pad_x + card_w + tile_gap, row1_y, card_w, card_h),
             'Expandidos',
             nodes_val,
         )
-        row2_y = row1_y + card_h + 8
+        row2_y = row1_y + card_h + self._s(8)
         self._draw_metric_tile(
             surface, pygame.Rect(pad_x, row2_y, card_w, card_h), 'Tempo A*', time_val
         )
         self._draw_metric_tile(
             surface,
-            pygame.Rect(pad_x + card_w + 10, row2_y, card_w, card_h),
-            'Replan / Obs',
+            pygame.Rect(pad_x + card_w + tile_gap, row2_y, card_w, card_h),
+            'Replaneamentos',
             replan_val,
         )
 
-        legend_title_y = row2_y + card_h + 18
+        legend_title_y = row2_y + card_h + self._s(18)
         legend_title = self._section_font.render('LEGENDA', True, COLOR_TEXT_SECONDARY)
         surface.blit(legend_title, (pad_x, legend_title_y))
 
@@ -520,19 +568,25 @@ class MazePygameVisualizer:
             (COLOR_EXPLORED, 'Nós Explorados'),
             (COLOR_WALL, 'Parede do Mapa'),
         ]
-        item_y = legend_title_y + 20
-        swatch_size = 13
-        footer_limit_y = self.sidebar_rect.bottom - 34
+        item_y = legend_title_y + legend_title.get_height() + self._s(8)
+        swatch_size = self._s(13)
+        row_step = self._s(23)
+        footer_limit_y = self.sidebar_rect.bottom - self._s(34)
 
         for color, label in legend_items:
-            if item_y + 20 > footer_limit_y:
+            if item_y + swatch_size > footer_limit_y:
                 break
-            swatch_rect = pygame.Rect(pad_x, item_y + 2, swatch_size, swatch_size)
-            pygame.draw.rect(surface, color, swatch_rect, border_radius=4)
-            pygame.draw.rect(surface, COLOR_GRID_BORDER, swatch_rect, 1, border_radius=4)
+            swatch_rect = pygame.Rect(pad_x, item_y + self._s(2), swatch_size, swatch_size)
+            pygame.draw.rect(surface, color, swatch_rect, border_radius=self._s(4))
+            pygame.draw.rect(
+                surface, COLOR_GRID_BORDER, swatch_rect, 1, border_radius=self._s(4)
+            )
             text_surf = self._legend_font.render(label, True, COLOR_TEXT_PRIMARY)
-            surface.blit(text_surf, (swatch_rect.right + 10, item_y - 1))
-            item_y += 23
+            surface.blit(
+                text_surf,
+                (swatch_rect.right + self._s(10), swatch_rect.centery - text_surf.get_height() // 2),
+            )
+            item_y += row_step
 
         pos_info = (
             f'Pos: ({state.robot_x:.2f}, {state.robot_y:.2f}) m'
@@ -542,7 +596,7 @@ class MazePygameVisualizer:
         footer_text = self._subtitle_font.render(
             f'{pos_info}  •  ESC sair', True, COLOR_TEXT_SECONDARY
         )
-        surface.blit(footer_text, (pad_x, self.sidebar_rect.bottom - 24))
+        surface.blit(footer_text, (pad_x, self.sidebar_rect.bottom - self._s(24)))
 
     def _draw_action_button(
         self,
@@ -556,41 +610,43 @@ class MazePygameVisualizer:
         assert self._button_font is not None
         assert self._keycap_font is not None
 
+        radius = self._s(12)
         hovered = rect.collidepoint(mouse_pos)
         if style == 'primary':
             bg = COLOR_BUTTON_PRIMARY_HOVER if hovered else COLOR_BUTTON_PRIMARY
             fg = COLOR_TEXT_WHITE
             key_bg = COLOR_BUTTON_PRIMARY_KEY
             key_fg = COLOR_TEXT_WHITE
-            pygame.draw.rect(surface, bg, rect, border_radius=12)
+            pygame.draw.rect(surface, bg, rect, border_radius=radius)
         elif style == 'danger':
             bg = COLOR_BUTTON_DANGER_HOVER if hovered else COLOR_BUTTON_DANGER
             fg = COLOR_TEXT_WHITE
             key_bg = COLOR_BUTTON_DANGER_KEY
             key_fg = COLOR_TEXT_WHITE
-            pygame.draw.rect(surface, bg, rect, border_radius=12)
+            pygame.draw.rect(surface, bg, rect, border_radius=radius)
         else:
             bg = COLOR_BUTTON_SECONDARY_HOVER if hovered else COLOR_BUTTON_SECONDARY
             fg = COLOR_TEXT_PRIMARY
             key_bg = COLOR_BUTTON_SECONDARY_KEY
             key_fg = COLOR_TEXT_PRIMARY
-            pygame.draw.rect(surface, bg, rect, border_radius=12)
+            pygame.draw.rect(surface, bg, rect, border_radius=radius)
             pygame.draw.rect(
-                surface, COLOR_BUTTON_SECONDARY_BORDER, rect, 1, border_radius=12
+                surface, COLOR_BUTTON_SECONDARY_BORDER, rect, 1, border_radius=radius
             )
 
         label_surf = self._button_font.render(text, True, fg)
         surface.blit(
-            label_surf, (rect.left + 14, rect.centery - label_surf.get_height() // 2)
+            label_surf,
+            (rect.left + self._s(14), rect.centery - label_surf.get_height() // 2),
         )
 
         key_surf = self._keycap_font.render(keycap, True, key_fg)
-        key_w = max(24, key_surf.get_width() + 12)
-        key_h = 20
+        key_w = max(self._s(24), key_surf.get_width() + self._s(12))
+        key_h = self._s(20)
         key_rect = pygame.Rect(
-            rect.right - key_w - 10, rect.centery - key_h // 2, key_w, key_h
+            rect.right - key_w - self._s(10), rect.centery - key_h // 2, key_w, key_h
         )
-        pygame.draw.rect(surface, key_bg, key_rect, border_radius=6)
+        pygame.draw.rect(surface, key_bg, key_rect, border_radius=self._s(6))
         surface.blit(key_surf, key_surf.get_rect(center=key_rect.center))
 
     def _draw_metric_tile(
@@ -599,11 +655,12 @@ class MazePygameVisualizer:
         assert self._metric_label_font is not None
         assert self._metric_value_font is not None
 
-        pygame.draw.rect(surface, COLOR_METRIC_BG, rect, border_radius=10)
-        pygame.draw.rect(surface, COLOR_GRID_LINE, rect, 1, border_radius=10)
+        radius = self._s(10)
+        pygame.draw.rect(surface, COLOR_METRIC_BG, rect, border_radius=radius)
+        pygame.draw.rect(surface, COLOR_GRID_LINE, rect, 1, border_radius=radius)
 
         label_surf = self._metric_label_font.render(label, True, COLOR_TEXT_SECONDARY)
         value_surf = self._metric_value_font.render(value, True, COLOR_TEXT_PRIMARY)
 
-        surface.blit(label_surf, (rect.left + 10, rect.top + 6))
-        surface.blit(value_surf, (rect.left + 10, rect.top + 23))
+        surface.blit(label_surf, (rect.left + self._s(10), rect.top + self._s(6)))
+        surface.blit(value_surf, (rect.left + self._s(10), rect.top + self._s(23)))

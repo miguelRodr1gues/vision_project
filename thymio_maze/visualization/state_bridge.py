@@ -82,8 +82,5 @@ class DirectVisualizationBridge:
     def request_stop_navigation(self) -> None:
         self._controller.stop_navigation()
 
-    def request_replan(self) -> None:
-        self._controller.replan()
-
     def request_regenerate_map(self) -> None:
         self._controller.regenerate_map()

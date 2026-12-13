@@ -177,7 +177,7 @@ def main() -> None:
         corner_margin_cells=vis_cfg.get('corner_margin_cells', 1.0),
         start_row=maze_map.start[0],
         start_col=maze_map.start[1],
-        process_rate_hz=vis_cfg.get('process_rate_hz', 30.0),
+        process_rate_hz=vis_cfg.get('process_rate_hz', 60.0),
         show_debug_window=not args.no_vision_debug
         and vis_cfg.get('show_debug_window', True),
         calibration_file=vis_cfg.get('calibration_file', ''),

@@ -233,7 +233,7 @@ class VisionLocalizer:
         self._process_thread: threading.Thread | None = None
         self._warned_no_frame = False
         self._last_debug_draw_time = 0.0
-        self._debug_min_interval = 1.0 / 20.0
+        self._debug_min_interval = 1.0 / 60.0
 
     def start(self) -> None:
         if not self.camera_url:
@@ -320,9 +320,9 @@ class VisionLocalizer:
                 cap = cv2.VideoCapture(cam_index, cv2.CAP_DSHOW)
             else:
                 cap = cv2.VideoCapture(cam_index)
-            cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
-            cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
-            cap.set(cv2.CAP_PROP_FPS, 30)
+            cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1920)
+            cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 1080)
+            cap.set(cv2.CAP_PROP_FPS, 60)
             cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
             return cap
 
@@ -400,10 +400,10 @@ class VisionLocalizer:
         self._warned_no_frame = False
 
         h, w = frame.shape[:2]
-        if w > 640:
-            scale = 640.0 / w
+        if w > 1920:
+            scale = 1920.0 / w
             frame = cv2.resize(
-                frame, (640, int(h * scale)), interpolation=cv2.INTER_LINEAR
+                frame, (1920, int(h * scale)), interpolation=cv2.INTER_LINEAR
             )
         frame = self._undistort_if_calibrated(frame)
 
@@ -479,19 +479,16 @@ class VisionLocalizer:
                 goal_x = (self.goal_col - self.start_col) * self.cell_size_m
                 goal_y = (self.start_row - self.goal_row) * self.cell_size_m
                 key_world = np.array(
-                    [[[0.0, 0.0], [0.35, 0.0], [goal_x, goal_y]]],
+                    [[[0.0, 0.0], [goal_x, goal_y]]],
                     dtype=np.float32,
                 )
                 key_px = cv2.perspectiveTransform(key_world, inv_h)[0]
                 sx, sy = int(key_px[0][0]), int(key_px[0][1])
-                start_rad_px = max(
-                    16, int(math.hypot(key_px[1][0] - sx, key_px[1][1] - sy))
-                )
-                gx, gy = int(key_px[2][0]), int(key_px[2][1])
+                gx, gy = int(key_px[1][0]), int(key_px[1][1])
 
                 # START em laranja (BGR)
-                cv2.circle(vis, (sx, sy), start_rad_px, (0, 140, 255), 2)
-                cv2.circle(vis, (sx, sy), 7, (0, 165, 255), -1)
+                cv2.circle(vis, (sx, sy), 40, (0, 140, 255), 2)
+                cv2.circle(vis, (sx, sy), 8, (0, 165, 255), -1)
                 cv2.putText(
                     vis,
                     f'START ({self.start_row},{self.start_col})',

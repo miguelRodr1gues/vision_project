@@ -10,5 +10,5 @@ vision_localization:
   corner_margin_cells: 1.0
   start_row: 0
   start_col: 0
-  process_rate_hz: 30.0
+  process_rate_hz: 60.0
   show_debug_window: true
